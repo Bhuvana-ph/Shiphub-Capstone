@@ -8,12 +8,22 @@ const JWT_AUDIENCE = 'shiphub-api';
 
 function getJwtSecret() {
   const secret = process.env.JWT_SECRET;
+  let secretBytes;
+  if (typeof secret === 'string' && /^(?:[0-9a-f]{2})+$/i.test(secret)) {
+    secretBytes = Buffer.from(secret, 'hex');
+  } else if (typeof secret === 'string' && /^[A-Za-z0-9_-]+$/.test(secret)) {
+    const decoded = Buffer.from(secret, 'base64url');
+    if (decoded.toString('base64url') === secret) secretBytes = decoded;
+  }
+  const uniqueByteCount = secretBytes ? new Set(secretBytes).size : 0;
   if (
     typeof secret !== 'string' ||
-    Buffer.byteLength(secret) < 32 ||
+    !secretBytes ||
+    secretBytes.length < 32 ||
+    uniqueByteCount < 16 ||
     /replace|change[-_ ]?me|example|default/i.test(secret)
   ) {
-    throw new Error('JWT_SECRET must be a configured random value of at least 32 bytes');
+    throw new Error('JWT_SECRET must be at least 32 random bytes encoded as hex or base64url');
   }
   return secret;
 }

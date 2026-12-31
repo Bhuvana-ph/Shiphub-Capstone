@@ -5,7 +5,7 @@ import Seller from '../seller-model.js';
 import Order from '../order-model.js';
 import { signSellerToken } from '../auth.js';
 
-process.env.JWT_SECRET ||= 'order-integration-test-secret-at-least-32-bytes';
+process.env.JWT_SECRET ||= Buffer.from(Array.from({ length: 32 }, (_value, index) => index + 33)).toString('hex');
 const { app } = await import('../server.js');
 
 let server;

@@ -6,7 +6,7 @@ import Order from '../order-model.js';
 import { assertJwtConfiguration, signSellerToken } from '../auth.js';
 import { hashPassword } from '../passwords.js';
 
-process.env.JWT_SECRET = 'security-test-secret-that-is-at-least-32-bytes';
+process.env.JWT_SECRET = Buffer.from(Array.from({ length: 32 }, (_value, index) => index + 1)).toString('hex');
 const { app } = await import('../server.js');
 
 const sellers = [
@@ -128,6 +128,13 @@ test('rejects the documented JWT secret placeholder at startup', () => {
   const previous = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'replace-with-at-least-32-random-bytes-for-jwt-signing';
   assert.throws(assertJwtConfiguration, /configured random value/);
+  process.env.JWT_SECRET = previous;
+});
+
+test('rejects a low-entropy JWT secret even when it meets the length minimum', () => {
+  const previous = process.env.JWT_SECRET;
+  process.env.JWT_SECRET = 'a'.repeat(64);
+  assert.throws(assertJwtConfiguration, /random value/);
   process.env.JWT_SECRET = previous;
 });
 
