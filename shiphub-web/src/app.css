@@ -72,3 +72,180 @@ tbody button:disabled {
   color: #999999;
   cursor: not-allowed;
 }
+
+.app-shell {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 28px 24px 48px;
+  text-align: left;
+}
+
+.app-shell > h1 {
+  text-align: left;
+  margin: 0 0 24px;
+}
+
+.order-form-card,
+.orders-section {
+  border: 1px solid #d8dce3;
+  border-radius: 12px;
+  background: #fff;
+  padding: 24px;
+  margin-bottom: 28px;
+  box-shadow: 0 3px 12px rgba(20, 36, 56, 0.06);
+}
+
+.order-form-card h2,
+.orders-section h2 {
+  margin: 0 0 8px;
+}
+
+.form-intro {
+  margin: 0 0 20px;
+}
+
+.field-shell {
+  margin: 0 0 18px;
+  text-align: left;
+}
+
+.field-shell label {
+  display: block;
+  margin: 0 0 6px;
+  font-weight: 650;
+  color: #172033;
+  text-align: left;
+}
+
+.field-shell input,
+.field-shell textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  border: 1px solid #8a94a6;
+  border-radius: 6px;
+  padding: 10px 12px;
+  color: #172033;
+  background: #fff;
+  font: inherit;
+}
+
+.field-shell textarea {
+  min-height: 104px;
+  resize: vertical;
+}
+
+.field-shell input:focus-visible,
+.field-shell textarea:focus-visible,
+.form-actions button:focus-visible,
+.error-summary a:focus-visible {
+  outline: 3px solid #225bb5;
+  outline-offset: 2px;
+}
+
+.field-shell [aria-invalid="true"] {
+  border-color: #b42318;
+}
+
+.field-hint,
+.field-error {
+  font-size: 0.9rem;
+  margin: 5px 0 0;
+}
+
+.field-hint {
+  color: #4b5565;
+}
+
+.field-error {
+  color: #a11b13;
+  font-weight: 600;
+}
+
+.error-summary {
+  border-left: 5px solid #b42318;
+  background: #fff4f2;
+  color: #55130d;
+  padding: 14px 18px;
+  margin: 18px 0;
+}
+
+.error-summary h3 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+
+.error-summary p {
+  margin: 0 0 6px;
+}
+
+.error-summary ul {
+  margin: 6px 0 0;
+}
+
+.error-summary a {
+  color: #8e1c13;
+  font-weight: 600;
+}
+
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.form-actions button {
+  border: 0;
+  border-radius: 6px;
+  padding: 11px 18px;
+  color: #fff;
+  background: #1558a6;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.form-actions button:hover:not(:disabled) {
+  background: #0d437f;
+}
+
+.form-actions button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.save-status {
+  min-height: 1.4em;
+  color: #224f30;
+  font-weight: 600;
+}
+
+.orders-section table {
+  font-size: 0.9rem;
+}
+
+.status-filter {
+  display: block;
+  text-align: left;
+}
+
+@media (max-width: 640px) {
+  .app-shell {
+    padding: 20px 14px 36px;
+  }
+
+  .order-form-card,
+  .orders-section {
+    padding: 16px;
+  }
+
+  .form-actions {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .orders-section {
+    overflow-x: auto;
+  }
+}
