@@ -14,6 +14,26 @@ const sellerSchema = new mongoose.Schema(
     city: {
       type: String,
       required: true
+    },
+    email: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      unique: true,
+      sparse: true
+    },
+    passwordHash: {
+      type: String,
+      select: false
+    },
+    role: {
+      type: String,
+      enum: ['seller', 'admin'],
+      default: 'seller'
+    },
+    isActive: {
+      type: Boolean,
+      default: true
     }
   },
   {
