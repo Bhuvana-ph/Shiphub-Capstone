@@ -9,6 +9,7 @@ import { HttpError } from './HttpError.js';
 import { connectDB } from './db.js';
 import Order from './order-model.js';
 import { requestRoadRunnerRates } from './roadRunnerAdapter.js';
+import { InvalidTransitionError, move, ORDER_FLOW, ORDER_STATUS_FOR, SHIPMENT_FLOW, SHIPMENT_STATE_FOR_ORDER } from './fulfilment/flows.js';
 import { fileURLToPath } from 'node:url';
 export const app = express();
 app.use((req, res, next) => {
@@ -52,6 +53,56 @@ app.get('/rates', async (req, res) => {
     });
   }
 });
+app.patch('/shipments/:id/state', async (req, res) => {
+  const order = await getOrderById(req.params.id);
+  if (!order) {
+    throw new HttpError(404, 'Shipment not found');
+  }
+
+  const stateForLegacyOrder = SHIPMENT_STATE_FOR_ORDER[order.status] || 'created';
+  const currentShipmentState = order.shipmentState || stateForLegacyOrder;
+  const nextShipmentState = req.body?.next;
+  try {
+    const failedAttempts = order.failedDeliveryAttempts || 0;
+    move(SHIPMENT_FLOW, currentShipmentState, nextShipmentState, 'shipment', {
+      failedDeliveryAttempts: failedAttempts
+    });
+    const nextOrderStatus = ORDER_STATUS_FOR[nextShipmentState];
+    if (nextOrderStatus !== order.status) {
+      move(ORDER_FLOW, order.status, nextOrderStatus, 'order');
+    }
+    const recordsFailedAttempt = currentShipmentState === 'out_for_delivery' &&
+      ['in_transit', 'returned'].includes(nextShipmentState);
+    const nextFailedAttempts = recordsFailedAttempt
+      ? Math.min(3, failedAttempts + 1)
+      : failedAttempts;
+    const updated = await Order.findOneAndUpdate(
+      { id: req.params.id },
+      { $set: {
+        shipmentState: nextShipmentState,
+        status: nextOrderStatus,
+        failedDeliveryAttempts: nextFailedAttempts
+      } },
+      { new: true, runValidators: true }
+    ).select('-_id');
+    return res.json({
+      success: true,
+      next: updated.shipmentState,
+      data: {
+        id: updated.id,
+        status: updated.status,
+        shipmentState: updated.shipmentState,
+        failedDeliveryAttempts: updated.failedDeliveryAttempts
+      }
+    });
+  } catch (error) {
+    if (error instanceof InvalidTransitionError) {
+      return res.status(409).json({ success: false, error: error.message });
+    }
+    throw error;
+  }
+});
+
 app.get('/orders', async (req, res) => {
   const { status, priority } = req.query;
 
@@ -185,7 +236,30 @@ app.patch('/orders/:id', async (req, res) => {
     throw new HttpError(400, 'Invalid order status');
   }
 
+  if ('status' in updates && updates.status !== existingOrder.status) {
+    try {
+      move(ORDER_FLOW, existingOrder.status, updates.status, 'order');
+      const currentShipmentState = existingOrder.shipmentState || SHIPMENT_STATE_FOR_ORDER[existingOrder.status];
+      const nextShipmentState = SHIPMENT_STATE_FOR_ORDER[updates.status];
+      if (nextShipmentState && nextShipmentState !== currentShipmentState) {
+        move(SHIPMENT_FLOW, currentShipmentState, nextShipmentState, 'shipment');
+      }
+    } catch (error) {
+      if (error instanceof InvalidTransitionError) {
+        return res.status(409).json({ success: false, error: error.message });
+      }
+      throw error;
+    }
+  }
+
   const updatedOrder = { ...updates };
+
+  if ('status' in updates && updates.status !== existingOrder.status) {
+    const currentShipmentState = existingOrder.shipmentState || SHIPMENT_STATE_FOR_ORDER[existingOrder.status];
+    const nextShipmentState = SHIPMENT_STATE_FOR_ORDER[updates.status];
+    if (nextShipmentState) updatedOrder.shipmentState = nextShipmentState;
+    else if (currentShipmentState) updatedOrder.shipmentState = currentShipmentState;
+  }
 
   if (updatedOrder.customer !== undefined) {
     updatedOrder.customer = updatedOrder.customer.trim();

@@ -25,6 +25,7 @@ export async function createOrder(customer, product, idempotencyKey) {
       customer,
       product,
       status: 'Pending',
+      shipmentState: 'created',
       ...(idempotencyKey ? { idempotencyKey } : {})
     });
     return {

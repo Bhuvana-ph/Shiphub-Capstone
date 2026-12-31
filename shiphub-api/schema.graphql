@@ -16,6 +16,8 @@ type Order {
   customer: String!
   product: String!
   status: String!
+  # Nullable because legacy orders may predate persisted shipment states.
+  shipmentState: String
   sellerId: ID
 }
 

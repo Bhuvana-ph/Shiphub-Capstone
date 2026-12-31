@@ -72,3 +72,57 @@ The stack does not currently define resource limits for its containers. A servic
 
 ## GraphQL assignment decision note
 For the support screen, GraphQL is a good fit because it can return seller name, city, and a small list of shipped order IDs and products in one request. The equivalent REST screen would need a seller request plus an order request for each seller, or a broader orders response that includes fields the screen does not use. GraphQL lets the screen request only the fields it displays, which reduces response size when the underlying records have additional fields. The tradeoff is the extra schema and resolver layer that the team must maintain. The shipped-order resolver calls the store function so filtering and query details stay in the data-access layer instead of coupling the API field to MongoDB.
+
+## Day 13: Return to Sender
+
+The shipment graph is `created → label_created → picked_up → in_transit → out_for_delivery`. From `out_for_delivery`, delivery can succeed (`delivered`), delivery can be retried (`in_transit`), or after three failed attempts the parcel can return (`returned`). Both `delivered` and `returned` are final states.
+
+```mermaid
+stateDiagram-v2
+  [*] --> created
+  created --> label_created
+  label_created --> picked_up
+  picked_up --> in_transit
+  in_transit --> out_for_delivery
+  out_for_delivery --> delivered: delivery succeeds
+  out_for_delivery --> in_transit: retry delivery
+  out_for_delivery --> returned: three failed attempts
+  delivered --> [*]
+  returned --> [*]
+```
+
+Returned parcels keep order status `Shipped`; the shipment state carries the physical return outcome while the order remains part of the shipped lifecycle. Sellers see that the package is being returned, while customers can distinguish it from a successful delivery using the shipment state. A separate `Returned` order status would conflate fulfillment outcome with the current order lifecycle and would require extra status handling throughout the UI and API.
+
+API evidence (the order is currently `out_for_delivery` with two recorded failed attempts; this request records the third):
+
+```http
+PATCH /shipments/ORD-123/state
+Content-Type: application/json
+
+{"next":"returned"}
+```
+
+```http
+HTTP/1.1 200 OK
+{"success":true,"next":"returned","data":{"id":"ORD-123","status":"Shipped","shipmentState":"returned","failedDeliveryAttempts":3}}
+```
+
+Attempting to transition the now-returned shipment:
+
+```http
+PATCH /shipments/ORD-123/state
+Content-Type: application/json
+
+{"next":"in_transit"}
+```
+
+```http
+HTTP/1.1 409 Conflict
+{"success":false,"error":"Cannot transition shipment from returned to in_transit"}
+```
+
+Tests cover `allows out_for_delivery to returned after failed delivery attempts` (with two earlier failures), `refuses return before the third failed delivery attempt`, `refuses picked_up directly to returned`, `returned is terminal and no move out is accepted`, `every shipment state is reachable from created`, `shipment transitions map to valid order states and legal order transitions`, and `terminal guard catches a missing returned transition restriction`.
+
+Reflection: I chose to make `returned` a terminal shipment state because this flow has no modeled second delivery attempt after the parcel reaches the seller. I kept the order as `Shipped` so the order state does not claim successful delivery or introduce a new customer-facing lifecycle state. The seller and customer can use `shipmentState: returned` to understand the physical outcome while order reporting remains compatible.
+
+Deliberate bug note (saw → cause → fix → test): saw a possible `returned → in_transit` path during the first transition review → it would let a terminal return silently re-enter delivery → kept `returned` with an empty transition list and made `move()` reject every outgoing transition → `terminal guard catches a missing returned transition restriction`.

@@ -30,6 +30,16 @@ const orderSchema = new mongoose.Schema(
       enum: ['Pending', 'Processing', 'Shipped', 'Delivered', 'Cancelled'],
       default: 'Pending'
     },
+    shipmentState: {
+      type: String,
+      enum: ['created', 'label_created', 'picked_up', 'in_transit', 'out_for_delivery', 'delivered', 'returned']
+    },
+    failedDeliveryAttempts: {
+      type: Number,
+      min: 0,
+      max: 3,
+      default: 0
+    },
     priority: {
       type: String,
       enum: ['low', 'normal', 'high'],
