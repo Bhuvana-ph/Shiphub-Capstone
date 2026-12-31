@@ -69,3 +69,6 @@ Migration is a one-time database task, not a long-running API process. Keeping i
 ### One remaining weakness
 
 The stack does not currently define resource limits for its containers. A service could consume too much CPU or memory and affect the other services on the same host.
+
+## GraphQL assignment decision note
+For the support screen, GraphQL is a good fit because it can return seller name, city, and a small list of shipped order IDs and products in one request. The equivalent REST screen would need a seller request plus an order request for each seller, or a broader orders response that includes fields the screen does not use. GraphQL lets the screen request only the fields it displays, which reduces response size when the underlying records have additional fields. The tradeoff is the extra schema and resolver layer that the team must maintain. The shipped-order resolver calls the store function so filtering and query details stay in the data-access layer instead of coupling the API field to MongoDB.

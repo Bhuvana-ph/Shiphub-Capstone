@@ -9,7 +9,8 @@
     "build": "npm --prefix shiphub-web run build",
     "start": "npm --prefix shiphub-api start",
     "up": "docker compose up -d --build --wait",
-    "down": "docker compose down"
+    "down": "docker compose down",
+    "gql": "docker compose exec -T api node seed-seller.js && node scripts/graphql-assignment.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"

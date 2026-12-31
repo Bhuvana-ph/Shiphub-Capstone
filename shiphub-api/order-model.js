@@ -20,6 +20,10 @@ const orderSchema = new mongoose.Schema(
       type: String,
       required: true
     },
+      sellerId: {
+      type: String,
+      index: true
+    },
     status: {
       type: String,
       required: true,
