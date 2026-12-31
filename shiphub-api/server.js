@@ -8,11 +8,8 @@ import { errorHandler } from './errorHandler.js';
 import { HttpError } from './HttpError.js';
 import { connectDB } from './db.js';
 import Order from './order-model.js';
+import { requestRoadRunnerRates } from './roadRunnerAdapter.js';
 import { fileURLToPath } from 'node:url';
-import { createHandler } from 'graphql-http/lib/use/express';
-import { makeExecutableSchema } from '@graphql-tools/schema';
-import { readFileSync } from 'node:fs';
-import { resolvers } from './resolvers.js';
 export const app = express();
 app.use((req, res, next) => {
   const startTime = Date.now();
@@ -36,6 +33,25 @@ app.use((req, res, next) => {
 });
 app.use(cors());
 app.use(express.json());
+app.get('/rates', async (req, res) => {
+  const pickup = String(req.query.pickup ?? '');
+  const drop = String(req.query.drop ?? '');
+  const grams = Number(req.query.grams);
+  if (!/^\d{6}$/.test(pickup) || !/^\d{6}$/.test(drop) || !Number.isSafeInteger(grams) || grams <= 0) {
+    throw new HttpError(400, 'pickup and drop must be 6-digit pincodes and grams must be a positive integer');
+  }
+
+  try {
+    const rates = await requestRoadRunnerRates({ pickup, drop, grams });
+    return res.json({ success: true, rates });
+  } catch (error) {
+    const status = error.code === 'CARRIER_REQUEST_FAILED' ? 502 : 503;
+    return res.status(status).json({
+      success: false,
+      error: { code: error.code || 'CARRIER_UNAVAILABLE', message: error.message }
+    });
+  }
+});
 app.get('/orders', async (req, res) => {
   const { status, priority } = req.query;
 
@@ -186,16 +202,6 @@ app.patch('/orders/:id', async (req, res) => {
     data: result
   });
 });
-const typeDefs = readFileSync(
-  new URL('./schema.graphql', import.meta.url),
-  'utf8'
-);
-
-const schema = makeExecutableSchema({
-  typeDefs,
-  resolvers
-});
-app.all('/graphql', createHandler({ schema }));
 app.use(notFound);
 app.use(errorHandler);
 async function startServer() {
