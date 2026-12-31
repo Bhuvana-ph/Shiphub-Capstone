@@ -14,6 +14,7 @@ import { createCarrierWebhookReceiver } from './webhooks/carrierWebhookReceiver.
 import { assertJwtConfiguration, authenticate, login, ownedOrder, requireRole } from './auth.js';
 import { fileURLToPath } from 'node:url';
 export const app = express();
+const MAX_ORDER_FIELD_LENGTH = 200;
 app.use((req, res, next) => {
   const startTime = Date.now();
 
@@ -174,10 +175,12 @@ app.post('/orders', authenticate, async (req, res) => {
   if (
     typeof customer !== 'string' ||
     !customer.trim() ||
+    customer.trim().length > MAX_ORDER_FIELD_LENGTH ||
     typeof product !== 'string' ||
-    !product.trim()
+    !product.trim() ||
+    product.trim().length > MAX_ORDER_FIELD_LENGTH
   ) {
-    throw new HttpError(400, 'Customer and product are both required.');
+    throw new HttpError(400, 'Customer and product must be non-empty strings no longer than 200 characters.');
   }
   const rawKey = req.get('Idempotency-Key');
   const idempotencyKey = rawKey?.trim();
@@ -216,9 +219,11 @@ app.patch('/orders/:id', authenticate, ownedOrder, async (req, res) => {
   for (const field of ['customer', 'product']) {
     if (
       field in updates &&
-      (typeof updates[field] !== 'string' || !updates[field].trim())
+      (typeof updates[field] !== 'string' ||
+        !updates[field].trim() ||
+        updates[field].trim().length > MAX_ORDER_FIELD_LENGTH)
     ) {
-      throw new HttpError(400, `${field} must not be blank`);
+      throw new HttpError(400, `${field} must be non-empty and no longer than 200 characters`);
     }
   }
 

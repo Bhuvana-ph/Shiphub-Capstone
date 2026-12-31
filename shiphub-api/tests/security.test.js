@@ -6,7 +6,7 @@ import Order from '../order-model.js';
 import { assertJwtConfiguration, signSellerToken } from '../auth.js';
 import { hashPassword } from '../passwords.js';
 
-process.env.JWT_SECRET = 'security-test-secret-that-is-at-least-32-bytes';
+process.env.JWT_SECRET = Buffer.from(Array.from({ length: 32 }, (_value, index) => index + 1)).toString('hex');
 const { app } = await import('../server.js');
 
 const sellers = [
@@ -131,6 +131,13 @@ test('rejects the documented JWT secret placeholder at startup', () => {
   process.env.JWT_SECRET = previous;
 });
 
+test('rejects a low-entropy JWT secret even when it meets the length minimum', () => {
+  const previous = process.env.JWT_SECRET;
+  process.env.JWT_SECRET = 'a'.repeat(64);
+  assert.throws(assertJwtConfiguration, /random value/);
+  process.env.JWT_SECRET = previous;
+});
+
 test('seller receives 403 for delete and admin can delete', async () => {
   const forbidden = await fetch(`${baseURL}/orders/ORD-OWNER`, {
     method: 'DELETE', headers: { Authorization: `Bearer ${ownerToken}` }
@@ -157,4 +164,22 @@ test('login returns a signed token for valid credentials and 401 for invalid cre
     body: JSON.stringify({ email: 'abc@example.test', password: 'wrong password phrase' })
   });
   assert.equal(invalid.status, 401);
+});
+
+test('POST /orders rejects customer and product text over the maximum length', async () => {
+  const beforeCount = orders.length;
+  const responses = await Promise.all([
+    fetch(`${baseURL}/orders`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ customer: 'C'.repeat(201), product: 'Mouse' })
+    }),
+    fetch(`${baseURL}/orders`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ customer: 'Buyer', product: 'P'.repeat(201) })
+    })
+  ]);
+  assert.deepEqual(responses.map(response => response.status), [400, 400]);
+  assert.equal(orders.length, beforeCount);
 });
