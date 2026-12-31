@@ -18,6 +18,7 @@ type Order {
   status: String!
   # Nullable because legacy orders may predate persisted shipment states.
   shipmentState: String
+  trackingNumber: String
   sellerId: ID
 }
 

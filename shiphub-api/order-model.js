@@ -34,6 +34,19 @@ const orderSchema = new mongoose.Schema(
       type: String,
       enum: ['created', 'label_created', 'picked_up', 'in_transit', 'out_for_delivery', 'delivered', 'returned']
     },
+    trackingNumber: {
+      type: String,
+      unique: true,
+      sparse: true
+    },
+    lastCarrierEventAt: Date,
+    shipmentHistory: [{
+      eventId: { type: String, required: true },
+      carrier: { type: String, required: true },
+      status: { type: String, required: true },
+      shipmentState: { type: String, required: true },
+      occurredAt: { type: Date, required: true }
+    }],
     failedDeliveryAttempts: {
       type: Number,
       min: 0,

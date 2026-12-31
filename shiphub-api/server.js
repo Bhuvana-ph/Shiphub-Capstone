@@ -10,6 +10,7 @@ import { connectDB } from './db.js';
 import Order from './order-model.js';
 import { requestRoadRunnerRates } from './roadRunnerAdapter.js';
 import { InvalidTransitionError, move, ORDER_FLOW, ORDER_STATUS_FOR, SHIPMENT_FLOW, SHIPMENT_STATE_FOR_ORDER } from './fulfilment/flows.js';
+import { createCarrierWebhookReceiver } from './webhooks/carrierWebhookReceiver.js';
 import { fileURLToPath } from 'node:url';
 export const app = express();
 app.use((req, res, next) => {
@@ -34,6 +35,13 @@ app.use((req, res, next) => {
 });
 app.use(cors());
 app.use(express.json());
+const receiveMockExpressWebhook = createCarrierWebhookReceiver({
+  secret: process.env.MOCK_EXPRESS_WEBHOOK_SECRET
+});
+app.post('/webhooks/carrier/mock-express', async (req, res) => {
+  const result = await receiveMockExpressWebhook({ headers: req.headers, body: req.body });
+  return res.status(result.status).json(result.body);
+});
 app.get('/rates', async (req, res) => {
   const pickup = String(req.query.pickup ?? '');
   const drop = String(req.query.drop ?? '');
