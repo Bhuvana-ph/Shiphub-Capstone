@@ -1,18 +1,22 @@
 import Order from './order-model.js';
+import { HttpError } from './HttpError.js';
 
-export async function getAllOrders() {
-  return await Order.find().select('-_id');
+export async function getAllOrders({ sellerId } = {}) {
+  return await Order.find(sellerId ? { sellerId } : {}).select('-_id');
 }
 
 export async function getOrderById(id) {
   return await Order.findOne({ id }).select('-_id');
 }
 
-export async function createOrder(customer, product, idempotencyKey) {
+export async function createOrder(customer, product, idempotencyKey, sellerId) {
   if (idempotencyKey) {
     const existingOrder = await Order.findOne({ idempotencyKey });
 
     if (existingOrder) {
+      if (String(existingOrder.sellerId) !== String(sellerId)) {
+        throw new HttpError(409, 'Idempotency-Key is unavailable');
+      }
       return {
         order: existingOrder.toJSON(),
         replayed: true
@@ -24,6 +28,7 @@ export async function createOrder(customer, product, idempotencyKey) {
       id: `ORD-${Date.now()}`,
       customer,
       product,
+      sellerId,
       status: 'Pending',
       shipmentState: 'created',
       ...(idempotencyKey ? { idempotencyKey } : {})
@@ -37,6 +42,9 @@ export async function createOrder(customer, product, idempotencyKey) {
       const existingOrder = await Order.findOne({ idempotencyKey });
 
       if (existingOrder) {
+        if (String(existingOrder.sellerId) !== String(sellerId)) {
+          throw new HttpError(409, 'Idempotency-Key is unavailable');
+        }
         return {
           order: existingOrder.toJSON(),
           replayed: true
@@ -55,12 +63,16 @@ export async function updateOrder(id, updates) {
   ).select('-_id');
 }
 
-export async function getOrdersByStatus(status) {
+export async function getOrdersByStatus(status, sellerId) {
   if (!status) {
-    return getAllOrders();
+    return getAllOrders({ sellerId });
   }
 
-  return await Order.find({ status }).select('-_id');
+  return await Order.find({ status, ...(sellerId ? { sellerId } : {}) }).select('-_id');
+}
+
+export async function deleteOrder(id) {
+  return await Order.findOneAndDelete({ id }).select('-_id');
 }
 export async function getHighPriorityOrders() {
   return await Order.find({ priority: 'high' })

@@ -1,11 +1,16 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
-import { app } from '../server.js';
+import Seller from '../seller-model.js';
 import Order from '../order-model.js';
+import { signSellerToken } from '../auth.js';
+
+process.env.JWT_SECRET ||= 'order-integration-test-secret-at-least-32-bytes';
+const { app } = await import('../server.js');
 
 let server;
 let baseURL;
+let accessToken;
 
 before(async () => {
   if (!process.env.MONGODB_URI?.includes('/shiphub_test')) {
@@ -15,6 +20,14 @@ before(async () => {
   await mongoose.connect(process.env.MONGODB_URI);
 
   assert.equal(mongoose.connection.name, 'shiphub_test');
+
+  await Seller.updateOne({ id: 'integration-seller' }, {
+    $set: {
+      id: 'integration-seller', name: 'Integration Seller', city: 'Test City',
+      role: 'seller', isActive: true
+    }
+  }, { upsert: true });
+  accessToken = signSellerToken({ id: 'integration-seller', role: 'seller' });
 
   server = app.listen(0);
 
@@ -27,6 +40,7 @@ after(async () => {
   await Order.deleteMany({
     idempotencyKey: 'automated-test-key'
   });
+  await Seller.deleteOne({ id: 'integration-seller' });
 
   if (server) {
     await new Promise(resolve => server.close(resolve));
@@ -35,8 +49,10 @@ after(async () => {
   await mongoose.disconnect();
 });
 
-test('rejects an invalid priority', async () => {
-  const response = await fetch(`${baseURL}/orders?priority=urgent`);
+test('rejects an invalid priority for an authenticated seller', async () => {
+  const response = await fetch(`${baseURL}/orders?priority=urgent`, {
+    headers: { Authorization: `Bearer ${accessToken}` }
+  });
 
   assert.equal(response.status, 400);
 
@@ -50,11 +66,13 @@ test('creates an order and verifies it exists in the database', async () => {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Idempotency-Key': 'automated-test-key'
+      'Idempotency-Key': 'automated-test-key',
+      Authorization: `Bearer ${accessToken}`
     },
     body: JSON.stringify({
       customer: 'Test Customer',
-      product: 'Test Product'
+      product: 'Test Product',
+      sellerId: 'attacker-selected-seller'
     })
   });
 
@@ -69,4 +87,5 @@ test('creates an order and verifies it exists in the database', async () => {
   assert.ok(savedOrder);
   assert.equal(savedOrder.customer, 'Test Customer');
   assert.equal(savedOrder.product, 'Test Product');
+  assert.equal(savedOrder.sellerId, 'integration-seller');
 });

@@ -8,7 +8,7 @@
     "start": "node --env-file=.env  server.js",
     "db:migrate": "node --env-file=.env migrations/add-priority.js",
     "test": "MONGODB_URI=mongodb://127.0.0.1:27017/shiphub_test node --test",
-    "check": "node --test tests/fulfilment-flow.test.js tests/carrier-webhook.test.js"
+    "check": "node --test tests/fulfilment-flow.test.js tests/carrier-webhook.test.js tests/security.test.js"
   },
   "keywords": [],
   "author": "",
@@ -17,6 +17,7 @@
   "dependencies": {
     "cors": "^2.8.6",
     "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.11.4"
   }
 }

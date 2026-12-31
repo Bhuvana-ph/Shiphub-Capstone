@@ -1,6 +1,6 @@
 import express from 'express';
 import cors from 'cors';
-import { getAllOrders, getOrderById, createOrder, updateOrder, getOrdersByStatus } from './order-store.js';
+import { getAllOrders, getOrderById, createOrder, updateOrder, getOrdersByStatus, deleteOrder } from './order-store.js';
 import { PORT } from './config.js';
 import { logger } from './logger.js';
 import { notFound } from './notFound.js';
@@ -11,6 +11,7 @@ import Order from './order-model.js';
 import { requestRoadRunnerRates } from './roadRunnerAdapter.js';
 import { InvalidTransitionError, move, ORDER_FLOW, ORDER_STATUS_FOR, SHIPMENT_FLOW, SHIPMENT_STATE_FOR_ORDER } from './fulfilment/flows.js';
 import { createCarrierWebhookReceiver } from './webhooks/carrierWebhookReceiver.js';
+import { assertJwtConfiguration, authenticate, login, ownedOrder, requireRole } from './auth.js';
 import { fileURLToPath } from 'node:url';
 export const app = express();
 app.use((req, res, next) => {
@@ -35,6 +36,13 @@ app.use((req, res, next) => {
 });
 app.use(cors());
 app.use(express.json());
+app.get('/health', (_req, res) => {
+  if (Order.db.readyState !== 1) {
+    return res.status(503).json({ success: false, service: 'shiphub-api', status: 'unhealthy' });
+  }
+  return res.json({ success: true, service: 'shiphub-api', status: 'healthy' });
+});
+app.post('/auth/login', login);
 const receiveMockExpressWebhook = createCarrierWebhookReceiver({
   secret: process.env.MOCK_EXPRESS_WEBHOOK_SECRET
 });
@@ -42,7 +50,7 @@ app.post('/webhooks/carrier/mock-express', async (req, res) => {
   const result = await receiveMockExpressWebhook({ headers: req.headers, body: req.body });
   return res.status(result.status).json(result.body);
 });
-app.get('/rates', async (req, res) => {
+app.get('/rates', authenticate, async (req, res) => {
   const pickup = String(req.query.pickup ?? '');
   const drop = String(req.query.drop ?? '');
   const grams = Number(req.query.grams);
@@ -61,11 +69,8 @@ app.get('/rates', async (req, res) => {
     });
   }
 });
-app.patch('/shipments/:id/state', async (req, res) => {
-  const order = await getOrderById(req.params.id);
-  if (!order) {
-    throw new HttpError(404, 'Shipment not found');
-  }
+app.patch('/shipments/:id/state', authenticate, ownedOrder, async (req, res) => {
+  const order = req.order;
 
   const stateForLegacyOrder = SHIPMENT_STATE_FOR_ORDER[order.status] || 'created';
   const currentShipmentState = order.shipmentState || stateForLegacyOrder;
@@ -111,8 +116,9 @@ app.patch('/shipments/:id/state', async (req, res) => {
   }
 });
 
-app.get('/orders', async (req, res) => {
+app.get('/orders', authenticate, async (req, res) => {
   const { status, priority } = req.query;
+  const sellerId = req.auth.role === 'admin' ? undefined : req.auth.sellerId;
 
   if (status !== undefined) {
     const allowedStatuses = [
@@ -127,7 +133,7 @@ app.get('/orders', async (req, res) => {
       throw new HttpError(400, 'Invalid order status');
     }
 
-    const orders = await getOrdersByStatus(status);
+    const orders = await getOrdersByStatus(status, sellerId);
 
     return res.json({
       success: true,
@@ -144,14 +150,14 @@ app.get('/orders', async (req, res) => {
       );
     }
 
-    const orders = await Order.find({ priority }).select('-_id');
+    const orders = await Order.find({ priority, ...(sellerId ? { sellerId } : {}) }).select('-_id');
 
     return res.json({
       success: true,
       data: orders
     });
   }
-  const orders = await getAllOrders();
+  const orders = await getAllOrders({ sellerId });
 
   return res.json({
     success: true,
@@ -159,20 +165,11 @@ app.get('/orders', async (req, res) => {
   });
 });
 
-app.get('/orders/:id', async (req, res) => {
-  const order = await getOrderById(req.params.id);
-
-  if (!order) {
-    throw new HttpError(
-      404,
-      `No order exists with ID ${req.params.id}`
-    );
-  }
-
-  return res.json(order);
+app.get('/orders/:id', authenticate, ownedOrder, (req, res) => {
+  return res.json(req.order);
 });
 
-app.post('/orders', async (req, res) => {
+app.post('/orders', authenticate, async (req, res) => {
   const { customer, product } = req.body ?? {};
   if (
     typeof customer !== 'string' ||
@@ -190,20 +187,16 @@ app.post('/orders', async (req, res) => {
   const result = await createOrder(
     customer.trim(),
     product.trim(),
-    idempotencyKey
+    idempotencyKey,
+    req.auth.sellerId
   );
   return res.status(result.replayed ? 200 : 201).json(result.order);
 });
 
-app.patch('/orders/:id', async (req, res) => {
+app.patch('/orders/:id', authenticate, ownedOrder, async (req, res) => {
   const { id } = req.params;
   const updates = req.body;
-
-  const existingOrder = await getOrderById(id);
-
-  if (!existingOrder) {
-    throw new HttpError(404, 'Order not found');
-  }
+  const existingOrder = req.order;
 
   if (
     !updates ||
@@ -284,9 +277,16 @@ app.patch('/orders/:id', async (req, res) => {
     data: result
   });
 });
+
+app.delete('/orders/:id', authenticate, requireRole('admin'), async (req, res) => {
+  const deleted = await deleteOrder(req.params.id);
+  if (!deleted) return res.status(404).json({ success: false, error: 'Order not found' });
+  return res.json({ success: true, data: { id: deleted.id } });
+});
 app.use(notFound);
 app.use(errorHandler);
 async function startServer() {
+  assertJwtConfiguration();
   await connectDB();
 
   const server = app.listen(PORT, () => {

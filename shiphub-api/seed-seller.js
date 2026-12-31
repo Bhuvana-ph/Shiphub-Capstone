@@ -1,20 +1,39 @@
 import mongoose from 'mongoose';
 import Seller from './seller-model.js';
 import Order from './order-model.js';
+import { hashPassword } from './passwords.js';
 
 async function seedSellers() {
   try {
     await mongoose.connect(process.env.MONGODB_URI);
 
     const sellers = [
-      { id: 'seller-101', name: 'ABC Store', city: 'Bengaluru' },
-      { id: 'seller-102', name: 'XYZ Store', city: 'Mumbai' }
+      {
+        id: 'seller-101', name: 'ABC Store', city: 'Bengaluru',
+        email: process.env.SEED_SELLER_101_EMAIL,
+        password: process.env.SEED_SELLER_101_PASSWORD
+      },
+      {
+        id: 'seller-102', name: 'XYZ Store', city: 'Mumbai',
+        email: process.env.SEED_SELLER_102_EMAIL,
+        password: process.env.SEED_SELLER_102_PASSWORD
+      }
     ];
 
     for (const seller of sellers) {
+      const { password, ...profile } = seller;
+      const update = { ...profile, role: 'seller', isActive: true };
+      if (seller.email || password) {
+        if (!seller.email || !password) {
+          throw new Error(`Both email and password are required to seed ${seller.id}`);
+        }
+        update.passwordHash = await hashPassword(password);
+      } else {
+        delete update.email;
+      }
       await Seller.updateOne(
         { id: seller.id },
-        { $set: seller },
+        { $set: update },
         { upsert: true }
       );
     }
