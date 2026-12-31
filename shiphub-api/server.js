@@ -9,6 +9,10 @@ import { HttpError } from './HttpError.js';
 import { connectDB } from './db.js';
 import Order from './order-model.js';
 import { fileURLToPath } from 'node:url';
+import { createHandler } from 'graphql-http/lib/use/express';
+import { makeExecutableSchema } from '@graphql-tools/schema';
+import { readFileSync } from 'node:fs';
+import { resolvers } from './resolvers.js';
 export const app = express();
 app.use((req, res, next) => {
   const startTime = Date.now();
@@ -182,6 +186,16 @@ app.patch('/orders/:id', async (req, res) => {
     data: result
   });
 });
+const typeDefs = readFileSync(
+  new URL('./schema.graphql', import.meta.url),
+  'utf8'
+);
+
+const schema = makeExecutableSchema({
+  typeDefs,
+  resolvers
+});
+app.all('/graphql', createHandler({ schema }));
 app.use(notFound);
 app.use(errorHandler);
 async function startServer() {

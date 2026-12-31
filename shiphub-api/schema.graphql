@@ -1,0 +1,27 @@
+# Seller id, name, and city are non-null because the Seller model requires them.
+type Seller {
+  id: ID!
+  name: String!
+  city: String!
+  # The argument is optional because callers can use the default of five.
+  # The list and each entry are non-null: no matches produce [], and store
+  # results contain persisted Order documents.
+  shippedOrders(limit: Int = 5): [Order!]!
+}
+
+# Order id, customer, product, and status are non-null because persisted orders require them.
+# sellerId is nullable because older or unassigned orders may omit it.
+type Order {
+  id: ID!
+  customer: String!
+  product: String!
+  status: String!
+  sellerId: ID
+}
+
+type Query {
+  # A seller id is required to look up a seller; an unknown id can return null.
+  seller(id: ID!): Seller
+  # find() returns a list (possibly empty), never a null list or null documents.
+  sellers: [Seller!]!
+}

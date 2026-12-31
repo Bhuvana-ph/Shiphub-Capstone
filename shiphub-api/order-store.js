@@ -67,3 +67,22 @@ export async function getHighPriorityOrders() {
     .limit(20)
     .select('-_id');
 }
+export async function listOrders({ sellerId, status, limit }) {
+  const filter = {};
+
+  if (sellerId) {
+    filter.sellerId = sellerId;
+  }
+
+  if (status) {
+    filter.status = status;
+  }
+
+  let query = Order.find(filter).sort({ createdAt: -1, id: 1 }).select('-_id');
+
+  if (limit !== undefined) {
+    query = query.limit(limit);
+  }
+
+  return await query;
+}
