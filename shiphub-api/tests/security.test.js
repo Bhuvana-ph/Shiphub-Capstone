@@ -158,3 +158,21 @@ test('login returns a signed token for valid credentials and 401 for invalid cre
   });
   assert.equal(invalid.status, 401);
 });
+
+test('POST /orders rejects customer and product text over the maximum length', async () => {
+  const beforeCount = orders.length;
+  const responses = await Promise.all([
+    fetch(`${baseURL}/orders`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ customer: 'C'.repeat(201), product: 'Mouse' })
+    }),
+    fetch(`${baseURL}/orders`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ customer: 'Buyer', product: 'P'.repeat(201) })
+    })
+  ]);
+  assert.deepEqual(responses.map(response => response.status), [400, 400]);
+  assert.equal(orders.length, beforeCount);
+});
